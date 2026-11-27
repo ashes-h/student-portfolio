@@ -1,0 +1,284 @@
+/* ==========================================================================
+   Portfolio — script.js
+   외부 라이브러리 없이 구현한 인터랙션 모음
+
+   1. 모바일 메뉴 토글
+   2. 스크롤 스파이 (현재 섹션 표시)
+   3. 헤더 그림자
+   4. 등장 애니메이션
+   5. 프로젝트 필터
+   6. 프로젝트 상세 토글
+   7. 이메일 복사
+   8. Footer 연도 표기
+
+   * 모든 기능은 대상 요소가 없으면 조용히 건너뜁니다.
+   * 스크롤 이동은 CSS(scroll-behavior)로 처리하므로 JS에 의존하지 않습니다.
+   ========================================================================== */
+
+(function () {
+  "use strict";
+
+  document.documentElement.classList.add("js");
+
+  var prefersReducedMotion =
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* 1. 모바일 메뉴 토글 --------------------------------------------------- */
+  var navToggle = document.getElementById("nav-toggle");
+  var primaryNav = document.getElementById("primary-nav");
+
+  function setMenu(open) {
+    if (!navToggle || !primaryNav) return;
+    navToggle.setAttribute("aria-expanded", String(open));
+    navToggle.setAttribute("aria-label", open ? "메뉴 닫기" : "메뉴 열기");
+    primaryNav.classList.toggle("is-open", open);
+  }
+
+  if (navToggle && primaryNav) {
+    navToggle.addEventListener("click", function () {
+      setMenu(navToggle.getAttribute("aria-expanded") !== "true");
+    });
+
+    // 메뉴 안의 링크를 누르면 자동으로 닫기
+    primaryNav.addEventListener("click", function (event) {
+      if (event.target.closest("a")) setMenu(false);
+    });
+
+    // ESC 키로 닫기 + 버튼으로 포커스 복귀
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && primaryNav.classList.contains("is-open")) {
+        setMenu(false);
+        navToggle.focus();
+      }
+    });
+
+    // 메뉴 바깥을 클릭하면 닫기
+    document.addEventListener("click", function (event) {
+      if (!primaryNav.classList.contains("is-open")) return;
+      if (primaryNav.contains(event.target) || navToggle.contains(event.target)) {
+        return;
+      }
+      setMenu(false);
+    });
+
+    // 데스크톱 폭으로 돌아오면 닫기
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 899) setMenu(false);
+    });
+  }
+
+  /* 2. 스크롤 스파이 ------------------------------------------------------ */
+  var navLinks = Array.prototype.slice.call(
+    document.querySelectorAll(".nav-link")
+  );
+  var sections = Array.prototype.slice.call(
+    document.querySelectorAll("main section[id]")
+  );
+
+  function setActive(id) {
+    navLinks.forEach(function (link) {
+      var isActive = link.getAttribute("href") === "#" + id;
+      link.classList.toggle("is-active", isActive);
+      if (isActive) {
+        link.setAttribute("aria-current", "true");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  if ("IntersectionObserver" in window && sections.length) {
+    var spyObserver = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) setActive(entry.target.id);
+        });
+      },
+      { rootMargin: "-45% 0px -50% 0px", threshold: 0 }
+    );
+
+    sections.forEach(function (section) {
+      spyObserver.observe(section);
+    });
+  }
+
+  /* 3. 헤더 그림자 -------------------------------------------------------- */
+  var header = document.getElementById("site-header");
+  var headerTicking = false;
+
+  function updateHeader() {
+    if (header) header.classList.toggle("is-scrolled", window.scrollY > 8);
+    headerTicking = false;
+  }
+
+  if (header) {
+    updateHeader();
+    window.addEventListener(
+      "scroll",
+      function () {
+        if (!headerTicking) {
+          window.requestAnimationFrame(updateHeader);
+          headerTicking = true;
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  /* 4. 등장 애니메이션 ---------------------------------------------------- */
+  var revealItems = Array.prototype.slice.call(
+    document.querySelectorAll("[data-reveal]")
+  );
+
+  if (revealItems.length) {
+    if (prefersReducedMotion || !("IntersectionObserver" in window)) {
+      revealItems.forEach(function (item) {
+        item.classList.add("is-visible");
+      });
+    } else {
+      var revealObserver = new IntersectionObserver(
+        function (entries, observer) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          });
+        },
+        { rootMargin: "0px 0px -40px 0px", threshold: 0.1 }
+      );
+
+      revealItems.forEach(function (item) {
+        // 첫 화면에 이미 보이는 요소는 관찰 없이 바로 표시 (깜빡임 방지)
+        if (item.getBoundingClientRect().top < window.innerHeight) {
+          item.classList.add("is-visible");
+        } else {
+          revealObserver.observe(item);
+        }
+      });
+    }
+  }
+
+  /* 5. 프로젝트 필터 ------------------------------------------------------ */
+  var filterButtons = Array.prototype.slice.call(
+    document.querySelectorAll(".chip[data-filter]")
+  );
+  var projectCards = Array.prototype.slice.call(
+    document.querySelectorAll(".project-card")
+  );
+  var filterStatus = document.getElementById("filter-status");
+
+  filterButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var filter = button.getAttribute("data-filter");
+      var visibleCount = 0;
+
+      filterButtons.forEach(function (other) {
+        var isActive = other === button;
+        other.classList.toggle("is-active", isActive);
+        other.setAttribute("aria-pressed", String(isActive));
+      });
+
+      projectCards.forEach(function (card) {
+        var tags = (card.getAttribute("data-tags") || "").split(/\s+/);
+        var shouldShow = filter === "all" || tags.indexOf(filter) !== -1;
+        card.hidden = !shouldShow;
+        if (shouldShow) visibleCount += 1;
+      });
+
+      if (filterStatus) {
+        filterStatus.textContent =
+          button.textContent.trim() + " " + visibleCount + "개 프로젝트";
+      }
+    });
+  });
+
+  /* 6. 프로젝트 상세 토글 ------------------------------------------------ */
+  var projectToggles = Array.prototype.slice.call(
+    document.querySelectorAll(".project-toggle")
+  );
+
+  projectToggles.forEach(function (button) {
+    var panelId = button.getAttribute("aria-controls");
+    var panel = panelId ? document.getElementById(panelId) : null;
+    var label = button.querySelector(".toggle-label");
+    if (!panel) return;
+
+    button.addEventListener("click", function () {
+      var isExpanded = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!isExpanded));
+      panel.hidden = isExpanded;
+      if (label) label.textContent = isExpanded ? "자세히 보기" : "접기";
+    });
+  });
+
+  /* 7. 이메일 복사 -------------------------------------------------------- */
+  var copyButton = document.getElementById("copy-email");
+  var copyStatus = document.getElementById("copy-status");
+  var copyTimer = null;
+
+  function setCopyStatus(message) {
+    if (copyStatus) copyStatus.textContent = message;
+  }
+
+  // 클립보드 API를 쓸 수 없을 때의 대체 방법
+  function fallbackCopy(text) {
+    var field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.top = "-1000px";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+
+    var copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch (error) {
+      copied = false;
+    }
+    document.body.removeChild(field);
+    return copied;
+  }
+
+  if (copyButton) {
+    var copyLabel = copyButton.textContent.trim();
+
+    copyButton.addEventListener("click", function () {
+      var email = copyButton.getAttribute("data-copy") || "";
+
+      function finish(success) {
+        setCopyStatus(
+          success
+            ? "이메일이 복사되었습니다: " + email
+            : "복사에 실패했습니다. 이메일을 직접 선택해 주세요: " + email
+        );
+        copyButton.textContent = success ? "복사됨 ✓" : "복사 실패";
+
+        window.clearTimeout(copyTimer);
+        copyTimer = window.setTimeout(function () {
+          copyButton.textContent = copyLabel;
+          setCopyStatus("");
+        }, 2000);
+      }
+
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(email).then(
+          function () {
+            finish(true);
+          },
+          function () {
+            finish(fallbackCopy(email));
+          }
+        );
+      } else {
+        finish(fallbackCopy(email));
+      }
+    });
+  }
+
+  /* 8. Footer 연도 표기 --------------------------------------------------- */
+  var yearLabel = document.getElementById("year");
+  if (yearLabel) yearLabel.textContent = String(new Date().getFullYear());
+})();
+
